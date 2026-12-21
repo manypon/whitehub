@@ -1,0 +1,78 @@
+const {app,BrowserWindow,ipcMain,dialog,shell,clipboard} = require('electron');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const {normalize,initial}=require('./store');
+app.setName('WhiteHub');
+let win, rootFolder=null, data=initial(), saveChain=Promise.resolve();
+const storePath=()=>path.join(app.getPath('userData'),'whitehub.json');
+const external={
+  discord:'https://discord.com/app', discordLogin:'https://discord.com/login',
+  discordHelp:'https://support.discord.com/', gmail:'https://mail.google.com/',
+  outlook:'https://outlook.live.com/mail/',yandex:'https://mail.yandex.ru/',
+  mailru:'https://e.mail.ru/',proton:'https://mail.proton.me/'
+};
+async function persist(next){
+ const payload=JSON.stringify(normalize(next),null,2);
+ const operation=saveChain.catch(()=>{}).then(async()=>{
+  const dest=storePath(); await fs.mkdir(path.dirname(dest),{recursive:true});
+  await fs.writeFile(dest+'.tmp',payload,{encoding:'utf8',mode:0o600});
+  await fs.rename(dest+'.tmp',dest); data=JSON.parse(payload);
+  return true;
+ });
+ saveChain=operation; return operation;
+}
+async function load(){
+ try {data=normalize(JSON.parse(await fs.readFile(storePath(),'utf8')));}
+ catch(err){if(err.code!=='ENOENT') console.warn('Store unavailable:',err.message);}
+}
+function checkSender(e){if(!win||e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame)throw Error('Запрос отклонён');}
+function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{checkSender(e);return fn(...args);});}
+async function safePath(rel=''){
+ if(!rootFolder)throw Error('Сначала выберите папку');
+ const root=await fs.realpath(rootFolder);
+ if(typeof rel!=='string'||path.isAbsolute(rel))throw Error('Недопустимый путь');
+ const target=await fs.realpath(path.resolve(root,rel));
+ const inside=path.relative(root,target);
+ if(inside.startsWith('..'+path.sep)||inside==='..'||path.isAbsolute(inside))throw Error('Путь вне выбранной папки');
+ return target;
+}
+async function listing(rel=''){
+ const target=await safePath(rel);
+ const entries=await fs.readdir(target,{withFileTypes:true});
+ const items=await Promise.all(entries.slice(0,1500).map(async entry=>{
+  if(entry.isSymbolicLink()) return null;
+  let info;try{info=await fs.stat(path.join(target,entry.name));}catch{return null;}
+  if(!entry.isDirectory()&&!entry.isFile())return null;
+  return {name:entry.name,kind:entry.isDirectory()?'folder':'file',size:entry.isFile()?info.size:0,modified:info.mtime.toISOString(),rel:path.join(rel,entry.name)};
+ }));
+ return {root:rootFolder,rel,items:items.filter(Boolean).sort((a,b)=>(a.kind==='folder'?0:1)-(b.kind==='folder'?0:1)||a.name.localeCompare(b.name,'ru')),truncated:entries.length>1500};
+}
+function register(){
+ handle('store:get',()=>data);
+ handle('store:save',next=>persist(next));
+ handle('window:min',()=>win.minimize());
+ handle('window:max',()=>win.isMaximized()?win.unmaximize():win.maximize());
+ handle('window:close',()=>win.close());
+ handle('system:copy',v=>{if(typeof v!=='string'||v.length>200000)throw Error('Некорректный текст');clipboard.writeText(v);return true;});
+ handle('system:external',key=>{if(!Object.hasOwn(external,key))throw Error('Недопустимая ссылка');return shell.openExternal(external[key]);});
+ handle('files:choose',async()=>{const r=await dialog.showOpenDialog(win,{properties:['openDirectory']});if(r.canceled)return null;rootFolder=r.filePaths[0];return listing();});
+ handle('files:list',listing);
+ handle('files:reveal',async rel=>{const target=await safePath(rel); const s=await fs.stat(target);s.isDirectory()?await shell.openPath(target):shell.showItemInFolder(target);return true;});
+ handle('files:open',async rel=>{const target=await safePath(rel);const s=await fs.stat(target);if(!s.isFile())throw Error('Выберите файл');const result=await shell.openPath(target);if(result)throw Error(result);return true;});
+ handle('backup:export',async()=>{await saveChain.catch(()=>{});const r=await dialog.showSaveDialog(win,{defaultPath:'WhiteHub-backup.json',filters:[{name:'JSON',extensions:['json']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(data,null,2),'utf8');return true;});
+ handle('backup:import',async()=>{const r=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});if(r.canceled)return null;let stat=await fs.stat(r.filePaths[0]);if(stat.size>20*1024*1024)throw Error('Резервная копия слишком большая');let parsed=JSON.parse(await fs.readFile(r.filePaths[0],'utf8'));if(parsed?.version!==1||!Array.isArray(parsed.tasks)||!Array.isArray(parsed.snippets)||!Array.isArray(parsed.accounts)||!Array.isArray(parsed.mail))throw Error('Это не резервная копия WhiteHub v1');const confirmation=await dialog.showMessageBox(win,{type:'warning',buttons:['Отмена','Заменить данные'],defaultId:0,cancelId:0,title:'Восстановление',message:'Заменить текущие данные содержимым резервной копии?'});if(confirmation.response!==1)return null;await persist(parsed);return data;});
+}
+function createWindow(){
+ win=new BrowserWindow({width:1440,height:880,minWidth:920,minHeight:620,frame:false,show:false,backgroundColor:'#101116',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
+ win.loadFile(path.join(__dirname,'renderer','index.html'));
+ win.once('ready-to-show',()=>win.show());
+ win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+ win.webContents.on('will-navigate',e=>e.preventDefault());
+ win.webContents.session.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
+ win.on('closed',()=>{win=null;rootFolder=null;});
+}
+if(!app.requestSingleInstanceLock()){app.quit();}else{
+ app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
+ app.whenReady().then(async()=>{await load();register();createWindow();});
+ app.on('window-all-closed',()=>app.quit());
+}

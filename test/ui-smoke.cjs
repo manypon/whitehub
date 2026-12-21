@@ -30,7 +30,7 @@ const {pathToFileURL}=require('node:url');
  await p.locator('nav [data-page="settings"]').click();await p.locator('#theme').selectOption('light');await p.getByRole('button',{name:'Сохранить настройки'}).click();await p.waitForTimeout(100);assert.ok(await p.locator('body.light').count());
  await p.locator('#density').selectOption('compact');await p.locator('input[name="closeToTray"]').check();await p.getByRole('button',{name:'Сохранить настройки'}).click();await p.waitForTimeout(100);assert.ok(await p.locator('body.compact').count());assert.ok(await p.locator('input[name="closeToTray"]').isChecked());
  assert.ok(await p.getByText('Шифрование включено',{exact:true}).isVisible());
- await p.getByRole('button',{name:'Проверить обновления'}).click();await p.getByRole('button',{name:'Скачать установщик'}).waitFor();await p.getByRole('button',{name:'Скачать установщик'}).click();await p.getByRole('button',{name:'Открыть папку обновления'}).waitFor();assert.ok(await p.getByText('Файл проверен.',{exact:true}).isVisible());
+ await p.getByRole('button',{name:'Проверить обновления'}).click();await p.getByRole('button',{name:'Скачать установщик'}).waitFor();await p.getByRole('button',{name:'Скачать установщик'}).click();await p.getByRole('button',{name:'Открыть папку обновления'}).waitFor();assert.ok(await p.locator('#update-card-body').getByText('Файл проверен.',{exact:true}).isVisible());
  await p.locator('nav [data-page="home"]').click();assert.ok(await p.locator('.feature').first().isVisible());
  assert.deepEqual(errors,[]);await browser.close();console.log('Renderer UI smoke tests passed (mocked Electron IPC).');
 })().catch(e=>{console.error(e);process.exit(1)});

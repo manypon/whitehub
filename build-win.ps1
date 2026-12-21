@@ -1,3 +1,4 @@
+param([switch]$Installer)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).devDependencies.electron
@@ -25,4 +26,15 @@ try {
   $output = Join-Path $PSScriptRoot "WhiteHub-$productVersion-Windows-x64.zip"
   Compress-Archive -Path $dest -DestinationPath $output -Force
   Write-Host "Built: $output"
+  if ($Installer) {
+    $compiler = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+    $iscc = if ($compiler) { $compiler.Source } else { Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+    if (-not (Test-Path $iscc)) { throw 'Inno Setup 6 is required to build the installer.' }
+    $installerScript = Join-Path $PSScriptRoot 'installer\WhiteHub.iss'
+    & $iscc "/DProductVersion=$productVersion" "/DSourceDir=$dest" "/DOutputFolder=$PSScriptRoot" $installerScript
+    if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+    $setup = Join-Path $PSScriptRoot "WhiteHub-$productVersion-Setup-x64.exe"
+    if (-not (Test-Path $setup)) { throw 'Expected installer is missing.' }
+    Write-Host "Built installer: $setup"
+  }
 } finally { Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue }

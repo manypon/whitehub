@@ -10,3 +10,5 @@ WhiteHub-*-Windows-x64.zip
 *.sha256
 .DS_Store
 Thumbs.db
+
+WhiteHub-*-Setup-x64.exe

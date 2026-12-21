@@ -66,6 +66,8 @@ jobs:
           $tag = "v$v"
           $archive = "WhiteHub-$v-Windows-x64.zip"
           $checksum = "$archive.sha256"
+          $installer = "WhiteHub-$v-Setup-x64.exe"
+          $installerChecksum = "$installer.sha256"
           if ($env:EVENT_NAME -eq 'release' -and $env:EVENT_TAG -ne $tag) { throw 'Release tag must match release-version.json' }
           if ($env:REF_TYPE -eq 'tag' -and $env:REF_NAME -ne $tag) { throw 'Git tag must match release-version.json' }
           $PSNativeCommandUseErrorActionPreference = $false
@@ -78,7 +80,7 @@ jobs:
           if ($hasRelease) {
             $r = $existing | ConvertFrom-Json
             $names = @($r.assets | ForEach-Object { $_.name })
-            if ($names -contains $archive -and $names -contains $checksum) {
+            if ($names -contains $archive -and $names -contains $checksum -and $names -contains $installer -and $names -contains $installerChecksum) {
               $build = $false
               Write-Host "Release $tag is already complete."
             }
@@ -97,20 +99,44 @@ jobs:
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$v" >> $env:GITHUB_OUTPUT
           "archive=$archive" >> $env:GITHUB_OUTPUT
+          "installer=$installer" >> $env:GITHUB_OUTPUT
           "build=$($build.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           exit 0
-      - name: Build portable Windows package
+      - name: Ensure Inno Setup 6
         if: steps.version.outputs.build == 'true'
         shell: pwsh
-        run: ./build-win.ps1
-      - name: Create SHA-256 checksum
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc) -and -not (Get-Command ISCC.exe -ErrorAction SilentlyContinue)) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+      - name: Build portable package and installer
+        if: steps.version.outputs.build == 'true'
+        shell: pwsh
+        run: ./build-win.ps1 -Installer
+      - name: Smoke-test Windows installer
+        if: steps.version.outputs.build == 'true'
+        shell: pwsh
+        env:
+          INSTALLER: ${{ steps.version.outputs.installer }}
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'WhiteHubInstallSmoke'
+          $process = Start-Process -FilePath (Join-Path $PWD $env:INSTALLER) -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=`"$target`"") -PassThru -Wait
+          if ($process.ExitCode -ne 0 -or -not (Test-Path (Join-Path $target 'WhiteHub.exe')) -or -not (Test-Path (Join-Path $target 'resources\app\lib\updates.js'))) { throw 'Installed files are missing or Setup failed' }
+          $uninstaller = Get-ChildItem $target -Filter 'unins*.exe' | Select-Object -First 1
+          if ($uninstaller) { Start-Process -FilePath $uninstaller.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait }
+      - name: Create SHA-256 checksums
         if: steps.version.outputs.build == 'true'
         shell: pwsh
         env:
           ARCHIVE: ${{ steps.version.outputs.archive }}
+          INSTALLER: ${{ steps.version.outputs.installer }}
         run: |
-          $hash = (Get-FileHash $env:ARCHIVE -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$hash  $env:ARCHIVE" | Set-Content -Encoding ascii "$env:ARCHIVE.sha256"
+          foreach ($file in @($env:ARCHIVE,$env:INSTALLER)) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $file" | Set-Content -Encoding ascii "$file.sha256"
+          }
       - name: Preserve build artifact
         if: steps.version.outputs.build == 'true'
         uses: actions/upload-artifact@v4
@@ -119,6 +145,8 @@ jobs:
           path: |
             WhiteHub-*-Windows-x64.zip
             WhiteHub-*-Windows-x64.zip.sha256
+            WhiteHub-*-Setup-x64.exe
+            WhiteHub-*-Setup-x64.exe.sha256
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
@@ -130,10 +158,14 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
           ARCHIVE: ${{ steps.version.outputs.archive }}
+          INSTALLER: ${{ steps.version.outputs.installer }}
         run: |
           $tag = $env:TAG
           $archive = $env:ARCHIVE
           $checksum = "$archive.sha256"
+          $installer = $env:INSTALLER
+          $installerChecksum = "$installer.sha256"
+          $files = @($archive,$checksum,$installer,$installerChecksum)
           $PSNativeCommandUseErrorActionPreference = $false
           $existing = gh release view $tag --json assets 2>&1
           $hasRelease = $LASTEXITCODE -eq 0
@@ -142,14 +174,14 @@ jobs:
           }
           if ($hasRelease) {
             $names = @(($existing | ConvertFrom-Json).assets | ForEach-Object { $_.name })
-            $missing = @( @($archive, $checksum) | Where-Object { $_ -notin $names } )
+            $missing = @( $files | Where-Object { $_ -notin $names } )
             if ($missing.Count -gt 0) {
               gh release upload $tag @missing
               if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
             }
           } else {
             $head = git rev-parse HEAD
-            gh release create $tag $archive $checksum --target $head --title "WhiteHub $env:VERSION" --generate-notes
+            gh release create $tag @files --target $head --title "WhiteHub $env:VERSION" --generate-notes
             if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
           }
           exit 0

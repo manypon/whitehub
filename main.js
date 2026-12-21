@@ -3,11 +3,12 @@ const fs=require('node:fs/promises');
 const path=require('node:path');
 const {normalize,initial}=require('./store');
 const {makeProtectedStore}=require('./lib/protected-store');
+const {createUpdateService,RELEASE_PAGE}=require('./lib/updates');
 const {version:releaseVersion}=require('./release-version.json');
 app.setName('WhiteHub');
 let win, rootFolder=null, data=initial(), saveChain=Promise.resolve();
 const storePath=()=>path.join(app.getPath('userData'),'whitehub.json');
-let protectedStore;
+let protectedStore,updater,updateTimer;
 const protection={available:()=>safeStorage.isEncryptionAvailable()&&(process.platform!=='linux'||safeStorage.getSelectedStorageBackend()!=='basic_text'),encrypt:s=>safeStorage.encryptString(s),decrypt:b=>safeStorage.decryptString(b)};
 const external={
   discord:'https://discord.com/app', discordLogin:'https://discord.com/login',
@@ -52,6 +53,11 @@ async function listing(rel=''){
 function register(){
  handle('app:version',()=>releaseVersion);
  handle('store:get',()=>data);
+ handle('updates:status',()=>updater.get());
+ handle('updates:check',()=>updater.check({force:true}));
+ handle('updates:download',()=>updater.download());
+ handle('updates:reveal',async()=>{const file=await updater.verifiedFile();shell.showItemInFolder(file);return true;});
+ handle('updates:page',()=>shell.openExternal(RELEASE_PAGE));
  handle('store:protection',()=>({available:protectedStore.available(),encrypted:protectedStore.available(),provider:process.platform==='win32'?'Windows DPAPI':'Системное хранилище'}));
  handle('store:save',next=>persist(next));
  handle('window:min',()=>win.minimize());
@@ -66,6 +72,12 @@ function register(){
  handle('backup:export',async()=>{await saveChain.catch(()=>{});const confirm=await dialog.showMessageBox(win,{type:'warning',title:'Экспорт открытого JSON',message:'Резервная копия JSON не зашифрована. Храните её в защищённом месте.',buttons:['Отмена','Экспортировать'],defaultId:0,cancelId:0});if(confirm.response!==1)return false;const r=await dialog.showSaveDialog(win,{defaultPath:'WhiteHub-backup.json',filters:[{name:'JSON',extensions:['json']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(data,null,2),'utf8');return true;});
  handle('backup:import',async()=>{const r=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});if(r.canceled)return null;let stat=await fs.stat(r.filePaths[0]);if(stat.size>20*1024*1024)throw Error('Резервная копия слишком большая');let parsed=JSON.parse(await fs.readFile(r.filePaths[0],'utf8'));if(parsed?.version!==1||!Array.isArray(parsed.tasks)||!Array.isArray(parsed.snippets)||!Array.isArray(parsed.accounts)||!Array.isArray(parsed.mail))throw Error('Это не резервная копия WhiteHub v1');const confirmation=await dialog.showMessageBox(win,{type:'warning',buttons:['Отмена','Заменить данные'],defaultId:0,cancelId:0,title:'Восстановление',message:'Заменить текущие данные содержимым резервной копии?'});if(confirmation.response!==1)return null;await persist(parsed);return data;});
 }
+function setupUpdates(){
+ updater=createUpdateService({current:releaseVersion,folder:path.join(app.getPath('userData'),'updates'),onState:state=>{if(win&&!win.isDestroyed())win.webContents.send('updates:changed',state);}});
+ const tick=async()=>{if(!data.settings.autoUpdate)return;const state=await updater.check();if(data.settings.autoDownload&&state.status==='available'&&state.canDownload&&process.platform==='win32')await updater.download()};
+ setTimeout(()=>tick().catch(()=>{}),2500).unref();
+ updateTimer=setInterval(()=>tick().catch(()=>{}),6*60*60*1000);updateTimer.unref();
+}
 function createWindow(){
  win=new BrowserWindow({width:1440,height:880,minWidth:920,minHeight:620,frame:false,show:false,backgroundColor:'#101116',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
  win.loadFile(path.join(__dirname,'renderer','index.html'));
@@ -77,6 +89,6 @@ function createWindow(){
 }
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
- app.whenReady().then(async()=>{try{await load();register();createWindow();}catch(err){dialog.showErrorBox('WhiteHub: данные не открыты','Исходный файл сохранён без изменений. '+err.message);app.quit();}});
+ app.whenReady().then(async()=>{try{await load();setupUpdates();register();createWindow();}catch(err){dialog.showErrorBox('WhiteHub: данные не открыты','Исходный файл сохранён без изменений. '+err.message);app.quit();}});
  app.on('window-all-closed',()=>app.quit());
 }

@@ -12,7 +12,7 @@ if (version.split('.').slice(0, 3).join('.') !== pkg.version) {
   throw new Error('First three release-version components must match package.json version');
 }
 const files = ['main.js', 'preload.js', 'store.js'];
-for (const dir of ['renderer','scripts','test']) {
+for (const dir of ['renderer','scripts','test','lib']) {
   for (const file of fs.readdirSync(path.join(root,dir),{ recursive:true })) {
     if (typeof file === 'string' && /\.(?:js|cjs)$/.test(file)) files.push(path.join(dir,file));
   }

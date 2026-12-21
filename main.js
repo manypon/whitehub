@@ -2,6 +2,7 @@ const {app,BrowserWindow,ipcMain,dialog,shell,clipboard} = require('electron');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {normalize,initial}=require('./store');
+const {version:releaseVersion}=require('./release-version.json');
 app.setName('WhiteHub');
 let win, rootFolder=null, data=initial(), saveChain=Promise.resolve();
 const storePath=()=>path.join(app.getPath('userData'),'whitehub.json');
@@ -48,6 +49,7 @@ async function listing(rel=''){
  return {root:rootFolder,rel,items:items.filter(Boolean).sort((a,b)=>(a.kind==='folder'?0:1)-(b.kind==='folder'?0:1)||a.name.localeCompare(b.name,'ru')),truncated:entries.length>1500};
 }
 function register(){
+ handle('app:version',()=>releaseVersion);
  handle('store:get',()=>data);
  handle('store:save',next=>persist(next));
  handle('window:min',()=>win.minimize());

@@ -5,6 +5,13 @@
   "main": "main.js",
   "author": "WhiteHub",
   "private": true,
-  "scripts": {"start": "electron .", "test": "node --test test/*.test.js"},
-  "devDependencies": {"electron": "42.1.0"}
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check.js"
+  },
+  "devDependencies": {
+    "electron": "42.1.0"
+  },
+  "productName": "WhiteHub"
 }

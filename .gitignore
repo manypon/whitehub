@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+*.tmp
+WhiteHub-*-Windows-x64.zip
+*.sha256
+.DS_Store
+Thumbs.db

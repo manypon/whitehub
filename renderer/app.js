@@ -52,10 +52,6 @@ function renderView(){
 const toolbar=(kind,extra='')=>'<div class="toolbar">'+extra+'<div class="spacer"></div>'+btn('+ '+modules[kind].action,'add:'+kind,'primary')+'</div>';
 function recordActions(kind,id,extra=''){return '<div class="record-actions">'+extra+btn('Изменить','edit:'+kind+':'+id)+btn('Удалить','delete:'+kind+':'+id,'danger')+'</div>'}
 const noRecords=(kind,title,sub)=>'<div class="panel">'+empty(kind,title,sub,btn(modules[kind].action,'add:'+kind,'primary'))+'</div>';
-function mailView(){
- const records=data.mail.filter(rowMatch).map(o=>'<article class="record"><div class="record-top"><div class="avatar">'+glyph('mail')+'</div><div class="record-title"><h3>'+esc(o.label||o.email)+'</h3><small>'+esc(o.email)+'</small></div></div><div class="line"><span class="pill">'+esc(providers[o.provider])+'</span></div>'+(o.notes?'<p>'+esc(o.notes)+'</p>':'')+recordActions('mail',o.id,o.provider!=='other'?btn('Открыть почту','external:'+o.provider):'')+'</article>').join('');
- return '<div class="notice">'+glyph('info')+'<div class="notice-text"><b>Ваши почтовые ящики в одном списке</b>WhiteHub хранит адреса и заметки, а письма открываются в официальном веб-интерфейсе сервиса. Пароли не сохраняются.</div></div>'+toolbar('mail')+(records?'<div class="list-grid">'+records+'</div>':noRecords('mail',filter?'Ничего не найдено':'Почтовые ящики не добавлены','Добавьте адрес и выберите провайдер.'));
-}
 const size=n=>n<1024?n+' Б':n<1048576?(n/1024).toFixed(1)+' КБ':n<1073741824?(n/1048576).toFixed(1)+' МБ':(n/1073741824).toFixed(1)+' ГБ';
 function filesView(){
  const tools='<div class="toolbar">'+btn('Выбрать папку','choose-folder','primary')+(fileState?btn('← Назад','folder-up')+btn('Обновить','folder-refresh')+btn('Показать в Проводнике','folder-reveal'):'')+'</div>';

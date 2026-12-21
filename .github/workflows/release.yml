@@ -12,8 +12,32 @@ concurrency:
   group: whitehub-windows-release
   cancel-in-progress: false
 jobs:
+  verify:
+    name: Verify release candidate
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a commit from main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
   package:
     name: Verify and package Windows x64
+    needs: verify
     runs-on: windows-latest
     timeout-minutes: 25
     permissions:
@@ -104,7 +128,7 @@ jobs:
           $existing = gh release view $tag --json assets 2>$null
           if ($LASTEXITCODE -eq 0) {
             $names = @(($existing | ConvertFrom-Json).assets | ForEach-Object { $_.name })
-            $missing = @($archive,$checksum | Where-Object { $_ -notin $names })
+            $missing = @( @($archive, $checksum) | Where-Object { $_ -notin $names } )
             if ($missing.Count -gt 0) {
               gh release upload $tag @missing
               if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }

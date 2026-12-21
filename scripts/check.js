@@ -14,7 +14,7 @@ if (version.split('.').slice(0, 3).join('.') !== pkg.version) {
 const files = ['main.js', 'preload.js', 'store.js'];
 for (const dir of ['renderer','scripts','test']) {
   for (const file of fs.readdirSync(path.join(root,dir),{ recursive:true })) {
-    if (typeof file === 'string' && file.endsWith('.js')) files.push(path.join(dir,file));
+    if (typeof file === 'string' && /\.(?:js|cjs)$/.test(file)) files.push(path.join(dir,file));
   }
 }
 for (const file of files) {

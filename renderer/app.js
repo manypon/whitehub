@@ -52,10 +52,6 @@ function renderView(){
 const toolbar=(kind,extra='')=>'<div class="toolbar">'+extra+'<div class="spacer"></div>'+btn('+ '+modules[kind].action,'add:'+kind,'primary')+'</div>';
 function recordActions(kind,id,extra=''){return '<div class="record-actions">'+extra+btn('Изменить','edit:'+kind+':'+id)+btn('Удалить','delete:'+kind+':'+id,'danger')+'</div>'}
 const noRecords=(kind,title,sub)=>'<div class="panel">'+empty(kind,title,sub,btn(modules[kind].action,'add:'+kind,'primary'))+'</div>';
-function snippetsView(){
- const records=data.snippets.filter(rowMatch).map(o=>'<article class="record"><div class="record-top"><div class="avatar">'+glyph('snippets')+'</div><div class="record-title"><h3>'+esc(o.title)+'</h3><small>'+esc(o.language||'Текст')+'</small></div></div><pre class="codepreview">'+esc(o.code||'// Пустой сниппет')+'</pre><div class="line">'+(o.tags?o.tags.split(',').filter(Boolean).map(tag=>'<span class="pill">'+esc(tag.trim())+'</span>').join(''):'')+'</div>'+recordActions('snippets',o.id,btn('Копировать код','copy:'+o.id))+'</article>').join('');
- return toolbar('snippets')+(records?'<div class="list-grid">'+records+'</div>':noRecords('snippets',filter?'Ничего не найдено':'В библиотеке нет сниппетов','Сохраните полезный код, заметки и шаблоны.'));
-}
 function tasksView(){
  let list=data.tasks.filter(rowMatch).filter(o=>taskFilter==='all'||(taskFilter==='done'?o.done:taskFilter==='today'?!o.done&&(!o.due||o.due<=day()):!o.done));
  list.sort((a,b)=>a.done-b.done||({high:0,normal:1,low:2}[a.priority]-{high:0,normal:1,low:2}[b.priority])||(a.due||'9999').localeCompare(b.due||'9999'));

@@ -81,6 +81,7 @@ function setupUpdates(){
  updateTimer=setInterval(()=>tick().catch(()=>{}),6*60*60*1000);updateTimer.unref();
 }
 function showWindow(){
+ if(!app.isReady()||!updater||isQuitting)return;
  if(!win){createWindow();return;}
  if(win.isMinimized())win.restore();
  win.show();win.focus();

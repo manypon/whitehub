@@ -68,8 +68,12 @@ jobs:
           $checksum = "$archive.sha256"
           if ($env:EVENT_NAME -eq 'release' -and $env:EVENT_TAG -ne $tag) { throw 'Release tag must match release-version.json' }
           if ($env:REF_TYPE -eq 'tag' -and $env:REF_NAME -ne $tag) { throw 'Git tag must match release-version.json' }
-          $existing = gh release view $tag --json tagName,isDraft,assets 2>$null
+          $PSNativeCommandUseErrorActionPreference = $false
+          $existing = gh release view $tag --json tagName,isDraft,assets 2>&1
           $hasRelease = $LASTEXITCODE -eq 0
+          if (-not $hasRelease -and ($existing -join "`n") -notmatch '(?i)release not found|HTTP 404|not found') {
+            throw "Could not inspect release: $existing"
+          }
           $build = $true
           if ($hasRelease) {
             $r = $existing | ConvertFrom-Json
@@ -81,15 +85,20 @@ jobs:
           }
           if ($build) {
             $target = git rev-parse HEAD
-            $tagCommit = git rev-list -n 1 "refs/tags/$tag" 2>$null
-            if ($LASTEXITCODE -eq 0 -and $tagCommit -ne $target) {
-              throw "Tag $tag points to a different commit. Bump release-version.json and package.json before publishing."
+            $existingTags = @(git tag --list $tag)
+            if ($LASTEXITCODE -ne 0) { throw 'Could not list tags' }
+            if ($existingTags -contains $tag) {
+              $tagCommit = git rev-list -n 1 "refs/tags/$tag"
+              if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $target) {
+                throw "Tag $tag points to a different commit. Bump release-version.json and package.json before publishing."
+              }
             }
           }
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$v" >> $env:GITHUB_OUTPUT
           "archive=$archive" >> $env:GITHUB_OUTPUT
           "build=$($build.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+          exit 0
       - name: Build portable Windows package
         if: steps.version.outputs.build == 'true'
         shell: pwsh
@@ -125,8 +134,13 @@ jobs:
           $tag = $env:TAG
           $archive = $env:ARCHIVE
           $checksum = "$archive.sha256"
-          $existing = gh release view $tag --json assets 2>$null
-          if ($LASTEXITCODE -eq 0) {
+          $PSNativeCommandUseErrorActionPreference = $false
+          $existing = gh release view $tag --json assets 2>&1
+          $hasRelease = $LASTEXITCODE -eq 0
+          if (-not $hasRelease -and ($existing -join "`n") -notmatch '(?i)release not found|HTTP 404|not found') {
+            throw "Could not inspect release: $existing"
+          }
+          if ($hasRelease) {
             $names = @(($existing | ConvertFrom-Json).assets | ForEach-Object { $_.name })
             $missing = @( @($archive, $checksum) | Where-Object { $_ -notin $names } )
             if ($missing.Count -gt 0) {
@@ -138,3 +152,4 @@ jobs:
             gh release create $tag $archive $checksum --target $head --title "WhiteHub $env:VERSION" --generate-notes
             if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }
           }
+          exit 0

@@ -14,7 +14,7 @@ const modules={
 const types=['accounts','snippets','files','tasks','mail'];
 const providers={gmail:'Gmail',outlook:'Outlook',yandex:'Яндекс Почта',mailru:'Mail.ru',proton:'Proton Mail',other:'Другой сервис'};
 const priorities={low:'Низкий',normal:'Обычный',high:'Высокий'};
-let appVersion='1.0.0.0', data, page='home', fileState=null, filter='',taskFilter='all',toastTimer,modalAction=null,saving=false,queue=Promise.resolve();
+let appVersion='1.0.0.0', updateState={status:'idle',message:'Проверка обновлений доступна в приложении.',progress:0},protectionState={available:false,encrypted:false,provider:'Система'}, data, page='home', fileState=null, filter='',taskFilter='all',toastTimer,modalAction=null,saving=false,queue=Promise.resolve();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const glyph=(k)=>'<span class="glyph" aria-hidden="true">'+esc(g[k]||'◇')+'</span>';
 const count=k=>Array.isArray(data[k])?data[k].length:0;
@@ -29,7 +29,7 @@ function notifyError(e){toast(e?.message||String(e),true)}
 function log(type,title,detail=''){data.history.unshift({id:uid(),type,title,detail,at:new Date().toISOString()});data.history=data.history.slice(0,100)}
 function save(){const snapshot=structuredClone(data);const pending=queue.catch(()=>{}).then(()=>api.save(snapshot));queue=pending;return pending.catch(e=>{notifyError(e);throw e})}
 function applyTheme(){
- document.body.classList.toggle('light',data.settings.theme==='light');document.body.classList.toggle('reduce-motion',!data.settings.motion);
+ document.body.classList.toggle('light',data.settings.theme==='light');document.body.classList.toggle('reduce-motion',!data.settings.motion);document.body.classList.toggle('compact',data.settings.density==='compact');
  const accents={amber:['#f5a647','245,166,71'],purple:['#b684f7','182,132,247'],blue:['#82aaff','130,170,255'],green:['#73ddbb','115,221,187'],pink:['#ef91b2','239,145,178']};
  const [c,r]=accents[data.settings.accent]||accents.amber;document.documentElement.style.setProperty('--accent',c);document.documentElement.style.setProperty('--accent-rgb',r);
 }
@@ -44,6 +44,7 @@ function panelHead(icon,title,action=''){return '<div class="panel-heading"><h2>
 function render(){
  applyTheme();$('#nav').innerHTML=nav();$('#crumb').textContent=modules[page].title;$('#content').innerHTML=header()+'<div id="view"></div>';renderView();$('#search').addEventListener('input',e=>{filter=e.target.value;renderView()});
 }
+function showUpdateState(){const dot=$('#update-indicator');if(dot)dot.hidden=!['available','downloading','ready'].includes(updateState.status);const card=$('#update-card-body');if(card)card.innerHTML=updateCardBody();}
 function renderView(){
  if(!data)return;
  const views={home:homeView,accounts:accountsView,snippets:snippetsView,tasks:tasksView,mail:mailView,files:filesView,settings:settingsView};
@@ -86,7 +87,12 @@ function remove(kind,id){
 }
 async function toggle(id,checked){const task=data.tasks.find(t=>t.id===id);if(!task)return;task.done=checked;log('tasks',checked?'Задача выполнена':'Задача открыта снова',task.title);await save();render()}
 async function action(a){
- const [verb,k,id]=a.split(':');if(verb==='add')return edit(k);if(verb==='edit')return edit(k,id);if(verb==='delete')return remove(k,id);if(verb==='cancel-modal')return closeModal();
+ const [verb,k,id]=a.split(':');
+ if(verb==='check-updates'){if(api.checkUpdate){updateState=await api.checkUpdate();showUpdateState();toast(updateState.message,updateState.status==='error');}return;}
+ if(verb==='download-update'){if(api.downloadUpdate){updateState=await api.downloadUpdate();showUpdateState();toast(updateState.message,updateState.status==='error');}return;}
+ if(verb==='reveal-update'){if(api.revealUpdate)await api.revealUpdate();return;}
+ if(verb==='release-page'){if(api.releasePage)await api.releasePage();return;}
+ if(verb==='hide-window'){if(api.hide){const hidden=await api.hide();if(!hidden)toast('Системный трей недоступен.',true);}return;}if(verb==='add')return edit(k);if(verb==='edit')return edit(k,id);if(verb==='delete')return remove(k,id);if(verb==='cancel-modal')return closeModal();
  if(verb==='external')return api.external(k);
  if(verb==='copy'){const o=data.snippets.find(v=>v.id===k);if(o){await api.copy(o.code);toast('Код скопирован');}return;}
  if(verb==='choose-folder'){const r=await api.chooseFolder();if(r){fileState=r;log('files','Открыта рабочая папка',r.root.split(/[\\/]/).pop());await save();navigate('files')}return;}
@@ -107,7 +113,7 @@ document.addEventListener('click',e=>{
 });
 $('#modal-close').addEventListener('click',closeModal);
 $('#modal-form').addEventListener('submit',async e=>{e.preventDefault();if(!modalAction||saving)return;saving=true;const submit=e.target.querySelector('button[type=submit]');submit.disabled=true;try{await modalAction(e.target);saving=false;closeModal();}catch(err){notifyError(err);saving=false;submit.disabled=false;}});
-document.addEventListener('submit',async e=>{if(e.target.id!=='settings-form')return;e.preventDefault();const f=new FormData(e.target);data.settings.name=String(f.get('name')).trim()||'Пользователь';data.settings.theme=f.get('theme');data.settings.motion=f.has('motion');log('settings','Настройки обновлены');try{await save();render();toast('Настройки сохранены')}catch{}});
+document.addEventListener('submit',async e=>{if(e.target.id!=='settings-form')return;e.preventDefault();const f=new FormData(e.target);data.settings.name=String(f.get('name')).trim()||'Пользователь';data.settings.theme=f.get('theme');data.settings.motion=f.has('motion');data.settings.autoUpdate=f.has('autoUpdate');data.settings.autoDownload=f.has('autoDownload');data.settings.closeToTray=f.has('closeToTray');data.settings.density=f.get('density')||'comfortable';data.settings.startPage=f.get('startPage')||'home';log('settings','Настройки обновлены');try{await save();render();toast('Настройки сохранены')}catch{}});
 document.addEventListener('change',e=>{if(e.target.id==='task-filter'){taskFilter=e.target.value;renderView()}if(e.target.dataset.toggle)toggle(e.target.dataset.toggle,e.target.checked).catch(notifyError)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search')?.focus()}});
-(async()=>{try{if(!api)throw Error('Запустите WhiteHub через Electron.');data=await api.get();if(api.version)appVersion=await api.version();document.querySelector('.version').textContent='WhiteHub · v'+appVersion;render()}catch(e){$('#content').textContent='Не удалось запустить WhiteHub: '+e.message;notifyError(e)}})();
+(async()=>{try{if(!api)throw Error('Запустите WhiteHub через Electron.');data=await api.get();if(api.version)appVersion=await api.version();document.querySelector('.version').textContent='WhiteHub · v'+appVersion;if(api.protection)protectionState=await api.protection();if(api.updateStatus)updateState=await api.updateStatus();if(api.onUpdate)api.onUpdate(state=>{updateState=state;showUpdateState()});page=modules[data.settings.startPage]?data.settings.startPage:'home';render();showUpdateState()}catch(e){$('#content').textContent='Не удалось запустить WhiteHub: '+e.message;notifyError(e)}})();

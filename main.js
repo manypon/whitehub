@@ -1,4 +1,4 @@
-const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,safeStorage} = require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,safeStorage,Tray,Menu,nativeImage} = require('electron');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {normalize,initial}=require('./store');
@@ -6,7 +6,8 @@ const {makeProtectedStore}=require('./lib/protected-store');
 const {createUpdateService,RELEASE_PAGE}=require('./lib/updates');
 const {version:releaseVersion}=require('./release-version.json');
 app.setName('WhiteHub');
-let win, rootFolder=null, data=initial(), saveChain=Promise.resolve();
+let win, rootFolder=null, data=initial(), saveChain=Promise.resolve(),tray=null,isQuitting=false,quitPending=false;
+const appIcon=path.join(__dirname,'assets','whitehub.png');
 const storePath=()=>path.join(app.getPath('userData'),'whitehub.json');
 let protectedStore,updater,updateTimer;
 const protection={available:()=>safeStorage.isEncryptionAvailable()&&(process.platform!=='linux'||safeStorage.getSelectedStorageBackend()!=='basic_text'),encrypt:s=>safeStorage.encryptString(s),decrypt:b=>safeStorage.decryptString(b)};
@@ -63,6 +64,7 @@ function register(){
  handle('window:min',()=>win.minimize());
  handle('window:max',()=>win.isMaximized()?win.unmaximize():win.maximize());
  handle('window:close',()=>win.close());
+ handle('window:hide',()=>{if(tray){win.hide();return true;}return false;});
  handle('system:copy',v=>{if(typeof v!=='string'||v.length>200000)throw Error('Некорректный текст');clipboard.writeText(v);return true;});
  handle('system:external',key=>{if(!Object.hasOwn(external,key))throw Error('Недопустимая ссылка');return shell.openExternal(external[key]);});
  handle('files:choose',async()=>{const r=await dialog.showOpenDialog(win,{properties:['openDirectory']});if(r.canceled)return null;rootFolder=r.filePaths[0];return listing();});
@@ -78,17 +80,40 @@ function setupUpdates(){
  setTimeout(()=>tick().catch(()=>{}),2500).unref();
  updateTimer=setInterval(()=>tick().catch(()=>{}),6*60*60*1000);updateTimer.unref();
 }
+function showWindow(){
+ if(!win){createWindow();return;}
+ if(win.isMinimized())win.restore();
+ win.show();win.focus();
+}
+function createTray(){
+ try{
+  const image=nativeImage.createFromPath(appIcon).resize({width:24,height:24});
+  if(image.isEmpty())return;
+  tray=new Tray(image);
+  tray.setToolTip('WhiteHub');
+  tray.setContextMenu(Menu.buildFromTemplate([
+   {label:'Открыть WhiteHub',click:showWindow},
+   {label:'Проверить обновления',click:()=>{showWindow();updater.check({force:true}).catch(()=>{});}},
+   {type:'separator'},
+   {label:'Выход',click:()=>app.quit()}
+  ]));
+  tray.on('click',showWindow);
+ }catch(err){console.warn('Tray unavailable:',err.message);tray=null;}
+}
 function createWindow(){
- win=new BrowserWindow({width:1440,height:880,minWidth:920,minHeight:620,frame:false,show:false,backgroundColor:'#101116',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
+ win=new BrowserWindow({width:1440,height:880,minWidth:920,minHeight:620,frame:false,show:false,icon:appIcon,backgroundColor:'#101116',webPreferences:{preload:path.join(__dirname,'preload.js'),contextIsolation:true,nodeIntegration:false,sandbox:true,webSecurity:true}});
  win.loadFile(path.join(__dirname,'renderer','index.html'));
  win.once('ready-to-show',()=>win.show());
  win.webContents.setWindowOpenHandler(()=>({action:'deny'}));
  win.webContents.on('will-navigate',e=>e.preventDefault());
  win.webContents.session.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false));
+ win.on('close',e=>{if(!isQuitting&&data.settings.closeToTray&&tray){e.preventDefault();win.hide();}});
  win.on('closed',()=>{win=null;rootFolder=null;});
 }
 if(!app.requestSingleInstanceLock()){app.quit();}else{
- app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
- app.whenReady().then(async()=>{try{await load();setupUpdates();register();createWindow();}catch(err){dialog.showErrorBox('WhiteHub: данные не открыты','Исходный файл сохранён без изменений. '+err.message);app.quit();}});
+ app.on('second-instance',showWindow);
+ app.on('activate',()=>{if(app.isReady()&&updater)showWindow();});
+ app.on('before-quit',e=>{isQuitting=true;if(!quitPending){e.preventDefault();quitPending=true;clearInterval(updateTimer);saveChain.catch(()=>{}).finally(()=>{tray?.destroy();tray=null;app.quit();});}});
+ app.whenReady().then(async()=>{try{await load();setupUpdates();register();createTray();createWindow();}catch(err){dialog.showErrorBox('WhiteHub: данные не открыты','Исходный файл сохранён без изменений. '+err.message);app.quit();}});
  app.on('window-all-closed',()=>app.quit());
 }

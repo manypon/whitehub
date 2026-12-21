@@ -20,7 +20,7 @@ try {
   Rename-Item (Join-Path $dest "electron.exe") "WhiteHub.exe"
   $appPath = Join-Path $dest 'resources\app'
   New-Item -ItemType Directory -Path $appPath | Out-Null
-  foreach ($name in @("main.js","preload.js","store.js","package.json","release-version.json","renderer","lib")) { Copy-Item (Join-Path $PSScriptRoot $name) -Destination $appPath -Recurse }
+  foreach ($name in @("main.js","preload.js","store.js","package.json","release-version.json","renderer","lib","assets")) { Copy-Item (Join-Path $PSScriptRoot $name) -Destination $appPath -Recurse }
   Copy-Item (Join-Path $PSScriptRoot "README.md") $dest
   $output = Join-Path $PSScriptRoot "WhiteHub-$productVersion-Windows-x64.zip"
   Compress-Archive -Path $dest -DestinationPath $output -Force

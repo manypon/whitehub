@@ -30,8 +30,8 @@ function log(type,title,detail=''){data.history.unshift({id:uid(),type,title,det
 function save(){const snapshot=structuredClone(data);const pending=queue.catch(()=>{}).then(()=>api.save(snapshot));queue=pending;return pending.catch(e=>{notifyError(e);throw e})}
 function applyTheme(){
  document.body.classList.toggle('light',data.settings.theme==='light');document.body.classList.toggle('reduce-motion',!data.settings.motion);
- const accents={purple:['#b684f7','182,132,247'],blue:['#82aaff','130,170,255'],green:['#73ddbb','115,221,187'],pink:['#ef91b2','239,145,178']};
- const [c,r]=accents[data.settings.accent]||accents.purple;document.documentElement.style.setProperty('--accent',c);document.documentElement.style.setProperty('--accent-rgb',r);
+ const accents={amber:['#f5a647','245,166,71'],purple:['#b684f7','182,132,247'],blue:['#82aaff','130,170,255'],green:['#73ddbb','115,221,187'],pink:['#ef91b2','239,145,178']};
+ const [c,r]=accents[data.settings.accent]||accents.amber;document.documentElement.style.setProperty('--accent',c);document.documentElement.style.setProperty('--accent-rgb',r);
 }
 function navigate(p){if(!modules[p])return;page=p;filter='';render();$('#content').scrollTop=0;}
 function nav(){return ['home',...types,'settings'].map(k=>(k==='settings'?'<div class="nav-separator"></div>':'')+'<button class="nav-btn '+(page===k?'active':'')+'" data-page="'+k+'">'+glyph(k)+'<span>'+modules[k].title+'</span>'+(Array.isArray(data[k])?'<span class="nav-count">'+count(k)+'</span>':'')+'</button>').join('')}

@@ -1,0 +1,5 @@
+'use strict';
+function accountsView(){
+ const records=data.accounts.filter(rowMatch).map(o=>'<article class="record"><div class="record-top"><div class="avatar">'+esc(o.name.slice(0,2).toUpperCase())+'</div><div class="record-title"><h3>'+esc(o.name)+'</h3><small>'+esc(o.username||'Имя пользователя не указано')+'</small></div></div><div class="line"><span class="pill">Локальная запись</span>'+(o.discordId?'<span class="pill">ID: '+esc(o.discordId)+'</span>':'')+'</div>'+(o.notes?'<p>'+esc(o.notes)+'</p>':'')+recordActions('accounts',o.id,btn('Открыть Discord','external:discord'))+'</article>').join('');
+ return '<div class="notice">'+glyph('info')+'<div class="notice-text"><b>Управление аккаунтами и сессиями</b>Добавляйте профили вручную. В Discord откройте Настройки пользователя → Устройства, чтобы посмотреть свои активные сеансы и завершить их.</div>'+btn('Открыть Discord','external:discord')+'</div>'+toolbar('accounts',btn('Войти в Discord','external:discordLogin'))+(records?'<div class="list-grid">'+records+'</div>':noRecords('accounts',filter?'Ничего не найдено':'Нет добавленных аккаунтов','Храните имена и Discord ID без паролей и токенов.'));
+}

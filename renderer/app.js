@@ -14,7 +14,7 @@ const modules={
 const types=['accounts','snippets','files','tasks','mail'];
 const providers={gmail:'Gmail',outlook:'Outlook',yandex:'Яндекс Почта',mailru:'Mail.ru',proton:'Proton Mail',other:'Другой сервис'};
 const priorities={low:'Низкий',normal:'Обычный',high:'Высокий'};
-let appVersion='1.0.0.0', updateState={status:'idle',message:'Проверка обновлений доступна в приложении.',progress:0},protectionState={available:false,encrypted:false,provider:'Система'}, data, page='home', fileState=null, filter='',taskFilter='all',toastTimer,modalAction=null,saving=false,queue=Promise.resolve();
+let appVersion='1.1.0.0', updateState={status:'idle',message:'Проверка обновлений доступна в приложении.',progress:0},protectionState={available:false,encrypted:false,provider:'Система'}, data, page='home', fileState=null, filter='',taskFilter='all',toastTimer,modalAction=null,saving=false,queue=Promise.resolve();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const glyph=(k)=>'<span class="glyph" aria-hidden="true">'+esc(g[k]||'◇')+'</span>';
 const count=k=>Array.isArray(data[k])?data[k].length:0;

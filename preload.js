@@ -1,7 +1,7 @@
 const {contextBridge,ipcRenderer}=require('electron');
 const call=(channel,...args)=>ipcRenderer.invoke(channel,...args);
 contextBridge.exposeInMainWorld('whitehub',Object.freeze({
- get:()=>call('store:get'),save:d=>call('store:save',d),
+ version:()=>call('app:version'),get:()=>call('store:get'),save:d=>call('store:save',d),
  minimize:()=>call('window:min'),maximize:()=>call('window:max'),close:()=>call('window:close'),
  copy:t=>call('system:copy',t),external:k=>call('system:external',k),
  chooseFolder:()=>call('files:choose'),list:r=>call('files:list',r),open:r=>call('files:open',r),reveal:r=>call('files:reveal',r),

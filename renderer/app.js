@@ -14,7 +14,7 @@ const modules={
 const types=['accounts','snippets','files','tasks','mail'];
 const providers={gmail:'Gmail',outlook:'Outlook',yandex:'Яндекс Почта',mailru:'Mail.ru',proton:'Proton Mail',other:'Другой сервис'};
 const priorities={low:'Низкий',normal:'Обычный',high:'Высокий'};
-let data, page='home', fileState=null, filter='',taskFilter='all',toastTimer,modalAction=null,saving=false,queue=Promise.resolve();
+let appVersion='1.0.0.0', data, page='home', fileState=null, filter='',taskFilter='all',toastTimer,modalAction=null,saving=false,queue=Promise.resolve();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const glyph=(k)=>'<span class="glyph" aria-hidden="true">'+esc(g[k]||'◇')+'</span>';
 const count=k=>Array.isArray(data[k])?data[k].length:0;
@@ -110,4 +110,4 @@ $('#modal-form').addEventListener('submit',async e=>{e.preventDefault();if(!moda
 document.addEventListener('submit',async e=>{if(e.target.id!=='settings-form')return;e.preventDefault();const f=new FormData(e.target);data.settings.name=String(f.get('name')).trim()||'Пользователь';data.settings.theme=f.get('theme');data.settings.motion=f.has('motion');log('settings','Настройки обновлены');try{await save();render();toast('Настройки сохранены')}catch{}});
 document.addEventListener('change',e=>{if(e.target.id==='task-filter'){taskFilter=e.target.value;renderView()}if(e.target.dataset.toggle)toggle(e.target.dataset.toggle,e.target.checked).catch(notifyError)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#search')?.focus()}});
-(async()=>{try{if(!api)throw Error('Запустите WhiteHub через Electron.');data=await api.get();render()}catch(e){$('#content').textContent='Не удалось запустить WhiteHub: '+e.message;notifyError(e)}})();
+(async()=>{try{if(!api)throw Error('Запустите WhiteHub через Electron.');data=await api.get();if(api.version)appVersion=await api.version();document.querySelector('.version').textContent='WhiteHub · v'+appVersion;render()}catch(e){$('#content').textContent='Не удалось запустить WhiteHub: '+e.message;notifyError(e)}})();

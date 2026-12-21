@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>WhiteHub</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+  <div class="brand"><div class="logo">⬡</div><div><strong>White<span>Hub</span></strong><small>Рабочее пространство</small></div></div>
+  <div class="nav-caption">РАБОЧАЯ ОБЛАСТЬ</div>
+  <nav id="nav"></nav>
+  <div class="sidebar-bottom"><div class="local"><i></i><div><b>Локальный режим</b><small>Данные на вашем ПК</small></div></div><div class="version">WhiteHub · v1.0.0</div></div>
+</aside>
+<div class="main">
+<header class="titlebar"><div class="breadcrumbs">WhiteHub <span>/</span> <b id="crumb">Главная</b></div><div class="controls"><button data-window="minimize" aria-label="Свернуть">−</button><button data-window="maximize" aria-label="Развернуть">□</button><button class="close" data-window="close" aria-label="Закрыть">×</button></div></header>
+<main id="content"></main>
+</div>
+</div>
+<div class="overlay" id="overlay" hidden><section role="dialog" aria-modal="true" aria-labelledby="modal-title" class="modal"><header><div><h2 id="modal-title"></h2><p id="modal-subtitle"></p></div><button id="modal-close" class="icon-btn" aria-label="Закрыть">×</button></header><form id="modal-form"></form></section></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script src="app.js"></script>
+</body></html>

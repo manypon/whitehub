@@ -1,11 +1,14 @@
-const {app,BrowserWindow,ipcMain,dialog,shell,clipboard} = require('electron');
+const {app,BrowserWindow,ipcMain,dialog,shell,clipboard,safeStorage} = require('electron');
 const fs=require('node:fs/promises');
 const path=require('node:path');
 const {normalize,initial}=require('./store');
+const {makeProtectedStore}=require('./lib/protected-store');
 const {version:releaseVersion}=require('./release-version.json');
 app.setName('WhiteHub');
 let win, rootFolder=null, data=initial(), saveChain=Promise.resolve();
 const storePath=()=>path.join(app.getPath('userData'),'whitehub.json');
+let protectedStore;
+const protection={available:()=>safeStorage.isEncryptionAvailable()&&(process.platform!=='linux'||safeStorage.getSelectedStorageBackend()!=='basic_text'),encrypt:s=>safeStorage.encryptString(s),decrypt:b=>safeStorage.decryptString(b)};
 const external={
   discord:'https://discord.com/app', discordLogin:'https://discord.com/login',
   discordHelp:'https://support.discord.com/', gmail:'https://mail.google.com/',
@@ -13,18 +16,16 @@ const external={
   mailru:'https://e.mail.ru/',proton:'https://mail.proton.me/'
 };
 async function persist(next){
- const payload=JSON.stringify(normalize(next),null,2);
+ const payload=normalize(next);
  const operation=saveChain.catch(()=>{}).then(async()=>{
-  const dest=storePath(); await fs.mkdir(path.dirname(dest),{recursive:true});
-  await fs.writeFile(dest+'.tmp',payload,{encoding:'utf8',mode:0o600});
-  await fs.rename(dest+'.tmp',dest); data=JSON.parse(payload);
+  await protectedStore.save(payload); data=payload;
   return true;
  });
  saveChain=operation; return operation;
 }
 async function load(){
- try {data=normalize(JSON.parse(await fs.readFile(storePath(),'utf8')));}
- catch(err){if(err.code!=='ENOENT') console.warn('Store unavailable:',err.message);}
+ protectedStore=makeProtectedStore(storePath(),protection);
+ const result=await protectedStore.load();data=result.data;
 }
 function checkSender(e){if(!win||e.sender!==win.webContents||e.senderFrame!==win.webContents.mainFrame)throw Error('Запрос отклонён');}
 function handle(name,fn){ipcMain.handle(name,async(e,...args)=>{checkSender(e);return fn(...args);});}
@@ -51,6 +52,7 @@ async function listing(rel=''){
 function register(){
  handle('app:version',()=>releaseVersion);
  handle('store:get',()=>data);
+ handle('store:protection',()=>({available:protectedStore.available(),encrypted:protectedStore.available(),provider:process.platform==='win32'?'Windows DPAPI':'Системное хранилище'}));
  handle('store:save',next=>persist(next));
  handle('window:min',()=>win.minimize());
  handle('window:max',()=>win.isMaximized()?win.unmaximize():win.maximize());
@@ -61,7 +63,7 @@ function register(){
  handle('files:list',listing);
  handle('files:reveal',async rel=>{const target=await safePath(rel); const s=await fs.stat(target);s.isDirectory()?await shell.openPath(target):shell.showItemInFolder(target);return true;});
  handle('files:open',async rel=>{const target=await safePath(rel);const s=await fs.stat(target);if(!s.isFile())throw Error('Выберите файл');const result=await shell.openPath(target);if(result)throw Error(result);return true;});
- handle('backup:export',async()=>{await saveChain.catch(()=>{});const r=await dialog.showSaveDialog(win,{defaultPath:'WhiteHub-backup.json',filters:[{name:'JSON',extensions:['json']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(data,null,2),'utf8');return true;});
+ handle('backup:export',async()=>{await saveChain.catch(()=>{});const confirm=await dialog.showMessageBox(win,{type:'warning',title:'Экспорт открытого JSON',message:'Резервная копия JSON не зашифрована. Храните её в защищённом месте.',buttons:['Отмена','Экспортировать'],defaultId:0,cancelId:0});if(confirm.response!==1)return false;const r=await dialog.showSaveDialog(win,{defaultPath:'WhiteHub-backup.json',filters:[{name:'JSON',extensions:['json']}]});if(r.canceled)return false;await fs.writeFile(r.filePath,JSON.stringify(data,null,2),'utf8');return true;});
  handle('backup:import',async()=>{const r=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]});if(r.canceled)return null;let stat=await fs.stat(r.filePaths[0]);if(stat.size>20*1024*1024)throw Error('Резервная копия слишком большая');let parsed=JSON.parse(await fs.readFile(r.filePaths[0],'utf8'));if(parsed?.version!==1||!Array.isArray(parsed.tasks)||!Array.isArray(parsed.snippets)||!Array.isArray(parsed.accounts)||!Array.isArray(parsed.mail))throw Error('Это не резервная копия WhiteHub v1');const confirmation=await dialog.showMessageBox(win,{type:'warning',buttons:['Отмена','Заменить данные'],defaultId:0,cancelId:0,title:'Восстановление',message:'Заменить текущие данные содержимым резервной копии?'});if(confirmation.response!==1)return null;await persist(parsed);return data;});
 }
 function createWindow(){
@@ -75,6 +77,6 @@ function createWindow(){
 }
 if(!app.requestSingleInstanceLock()){app.quit();}else{
  app.on('second-instance',()=>{if(win){if(win.isMinimized())win.restore();win.focus();}});
- app.whenReady().then(async()=>{await load();register();createWindow();});
+ app.whenReady().then(async()=>{try{await load();register();createWindow();}catch(err){dialog.showErrorBox('WhiteHub: данные не открыты','Исходный файл сохранён без изменений. '+err.message);app.quit();}});
  app.on('window-all-closed',()=>app.quit());
 }
